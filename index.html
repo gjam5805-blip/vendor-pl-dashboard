@@ -73,6 +73,26 @@ details ul { line-height: 1.6; color: var(--muted); }
 .lock .err { color: var(--bad); font-size: 13px; min-height: 1.2em; margin: 0; }
 [hidden] { display: none !important; }
 @media print { .nav, .controls, .lock { display: none !important; } .tablewrap.tall { max-height: none; } }
+/* ask bot */
+.ask-btn { position: fixed; right: 20px; bottom: 20px; z-index: 20; background: var(--c0); color: #fff; border-color: var(--c0); border-radius: 999px; padding: 10px 18px; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+.ask-panel { position: fixed; right: 20px; bottom: 20px; z-index: 21; width: min(400px, calc(100vw - 24px)); height: min(560px, calc(100vh - 40px)); display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.25); overflow: hidden; }
+.ask-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.ask-head b { font-size: 14px; }
+.ask-head span { font-size: 12px; color: var(--muted); display: block; }
+.ask-head button { padding: 2px 10px; }
+.ask-log { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; }
+.msg { max-width: 88%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; background: var(--c0); color: #fff; border-bottom-right-radius: 4px; }
+.msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.bot.err { color: var(--bad); }
+.msg.wait { color: var(--muted); font-style: italic; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+.ask-form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+.ask-form textarea { flex: 1; resize: none; font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; height: 40px; max-height: 120px; }
+.ask-form button { background: var(--c0); color: #fff; border-color: var(--c0); }
+@media (max-width: 520px) { .ask-panel { right: 0; bottom: 0; width: 100vw; height: 100vh; border-radius: 0; } }
+@media print { .ask-btn, .ask-panel { display: none !important; } }
 </style>
 </head>
 <body>
@@ -181,6 +201,13 @@ details ul { line-height: 1.6; color: var(--muted); }
     </ul>
   </details>
   <p class="foot">Smann · internal · prepared from Sheetal's invoice tracker and the invoice PDFs sent on WhatsApp.</p>
+</div>
+
+<button type="button" class="ask-btn" id="ask-open" hidden>Ask the P&amp;L bot</button>
+<div class="ask-panel" id="ask-panel" hidden role="dialog" aria-label="Ask the P&amp;L bot">
+  <div class="ask-head"><div><b>Ask the P&amp;L bot</b><span>Answers from this page's data, using Claude</span></div><button type="button" id="ask-close" aria-label="Close">✕</button></div>
+  <div class="ask-log" id="ask-log" aria-live="polite"></div>
+  <form class="ask-form" id="ask-form"><textarea id="ask-q" rows="1" placeholder="e.g. Is mahine ka total profit kitna hai?" aria-label="Your question"></textarea><button type="submit" id="ask-send">Ask</button></form>
 </div>
 
 <script>
@@ -404,11 +431,58 @@ details ul { line-height: 1.6; color: var(--muted); }
     a.download = 'smann-invoices.csv'; document.body.append(a); a.click(); a.remove();
   }
 
-  function start(data) {
+  // ---------- ask bot ----------
+  // Worker URL; empty until the bot is deployed. ?bot=<url> overrides it for testing.
+  const BOT_URL = new URLSearchParams(location.search).get('bot') || '';
+  function startBot(pw) {
+    const open = document.getElementById('ask-open'), panel = document.getElementById('ask-panel');
+    const log = document.getElementById('ask-log'), form = document.getElementById('ask-form');
+    const q = document.getElementById('ask-q'), send = document.getElementById('ask-send');
+    const history = [];
+    let key = null, busy = false;
+    const add = (text, cls) => { const m = el('div', text, 'msg ' + cls); log.append(m); log.scrollTop = log.scrollHeight; return m; };
+    const SAMPLES = ['Is mahine ka total profit kitna hai?', 'Kis vendor ka outstanding sabse zyada hai?', 'Month-wise margin trend batao', 'Which invoices have a PDF mismatch?'];
+    function intro() {
+      add(BOT_URL ? 'Poochiye kuch bhi: profit, outstanding, kisi vendor ya month ka hisaab. Main sirf is page ka data use karta hoon.'
+        : 'The bot is not connected yet. Once its server is deployed, this box will answer questions about this page.', 'bot' + (BOT_URL ? '' : ' err'));
+      if (!BOT_URL) return;
+      const c = el('div', null, 'chips');
+      for (const t of SAMPLES) { const b = el('button', t); b.type = 'button'; b.onclick = () => { c.remove(); ask(t); }; c.append(b); }
+      log.append(c);
+    }
+    async function ask(text) {
+      text = text.trim();
+      if (!text || busy || !BOT_URL) return;
+      busy = true; send.disabled = true;
+      add(text, 'user'); history.push({ role: 'user', content: text });
+      const wait = add('Soch raha hoon…', 'bot wait');
+      try {
+        key = key || [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('smann-pl-bot:' + pw)))]
+          .map((b) => b.toString(16).padStart(2, '0')).join('');
+        const res = await fetch(BOT_URL.replace(/\/+$/, '') + '/ask', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bot-Key': key },
+          body: JSON.stringify({ messages: history.slice(-12), data: D }),
+        });
+        const out = await res.json().catch(() => ({ error: 'Bad reply from the bot (' + res.status + ').' }));
+        wait.remove();
+        if (!res.ok || out.error) { history.pop(); add(out.error || 'The bot failed (' + res.status + ').', 'bot err'); }
+        else { history.push({ role: 'assistant', content: out.answer }); add(out.answer + (out.truncated ? '\n…(cut short)' : ''), 'bot'); }
+      } catch (e) {
+        wait.remove(); history.pop(); add('Could not reach the bot: ' + e.message, 'bot err');
+      } finally { busy = false; send.disabled = false; q.focus(); }
+    }
+    open.hidden = false;
+    open.onclick = () => { panel.hidden = false; open.hidden = true; if (!log.childElementCount) intro(); q.focus(); };
+    document.getElementById('ask-close').onclick = () => { panel.hidden = true; open.hidden = false; };
+    form.addEventListener('submit', (e) => { e.preventDefault(); const t = q.value; q.value = ''; ask(t); });
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+  }
+
+  function start(data, pw) {
     D = data;
     document.getElementById('lock').hidden = true;
     document.getElementById('app').hidden = false;
-    renderStatic(); renderInvoices(); renderPdf(); renderCharts();
+    renderStatic(); renderInvoices(); renderPdf(); renderCharts(); startBot(pw);
     document.getElementById('f-vendor').onchange = (e) => { F.vendor = e.target.value; renderInvoices(); };
     document.getElementById('f-status').onchange = (e) => { F.status = e.target.value; renderInvoices(); };
     document.getElementById('f-month').onchange = (e) => { F.month = e.target.value; renderInvoices(); };
@@ -425,7 +499,7 @@ details ul { line-height: 1.6; color: var(--muted); }
     try {
       const data = await decrypt(pw);
       sessionStorage.setItem('smann-pl-pw', pw);
-      start(data);
+      start(data, pw);
     } catch (e) {
       sessionStorage.removeItem('smann-pl-pw');
       if (!silent) err.textContent = e instanceof DOMException && e.name === 'OperationError' ? 'Wrong password.' : 'Could not open the data: ' + e.message;
