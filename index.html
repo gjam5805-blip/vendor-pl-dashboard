@@ -122,7 +122,6 @@ details ul { line-height: 1.6; color: var(--muted); }
     <b>Read before sharing</b>
     <ul>
       <li><b>Rider pay is an estimate</b>, worked out invoice by invoice from the rate card and the invoice PDFs. No payout file or bank statement was used, so profit can move once actual payouts are entered.</li>
-      <li><b>Elastic Run shows no margin</b>: its invoices bill the same per-parcel rate that riders are assumed to be paid. Confirm the real rider rate.</li>
       <li><b>Overheads are not included</b> (salaries, rent, recruitment, fuel, software), so this is gross profit, not net profit.</li>
       <li>IGP invoice TPL/037 PDF has not been received yet; its figure is from the tracker only.</li>
       <li>Blitz TPL/048: the tracker shows the riders' pay instead of the invoice amount. This page uses the amount on the PDF.</li>
@@ -194,7 +193,7 @@ details ul { line-height: 1.6; color: var(--muted); }
       <li><b>Meatigo</b>: rider days × ₹850 (full day) or ₹450 (half day), from the invoice lines.</li>
       <li><b>Blitz</b>: riders' final pay from each invoice PDF. Before 1 Oct we kept 5% of rider pay as well as the 5% fee; from Oct riders are paid in full and the fee is 6%.</li>
       <li><b>Delhivery</b>: before 19 Oct, deliveries × ₹16 paid to riders; from 19 Oct we keep ₹4 a delivery (₹1 on ₹10 BFSI deliveries).</li>
-      <li><b>Elastic Run</b>: parcels × ₹16 assumed rider rate (to confirm).</li>
+      <li><b>Elastic Run</b>: Elastic Run pays ₹16 a parcel and riders get ₹14 (confirmed 8 Dec), so Smann keeps ₹2 a parcel. Monthly incentives are not included.</li>
       <li><b>Pidge</b>: the "Delivery" amount on each invoice (rider earnings); the rest is our fee.</li>
       <li><b>IGP</b>: rate card, ₹60 to the rider of ₹85 billed, plus 5%.</li>
       <li>Collected = bank received + TDS deducted, less any GST paid in the same transfer.</li>
@@ -357,7 +356,7 @@ details ul { line-height: 1.6; color: var(--muted); }
     const b = (t) => el('b', t);
     lede.replaceChildren('From June to early December Smann billed ', b(inr(T.revenue)), ' on ', b(T.invoices), ' invoices. ',
       b(inr(T.collected)), ' has come in and ', b(inr(T.outstanding)), ' is still due. After rider pay, gross profit is ',
-      b(inr(T.gross_profit)), ', a ', b(pct(T.margin_pct)), ' margin, before salaries, rent and other overheads. ',
+      b(inr(T.gross_profit)), ' (', b(pct(T.margin_pct)), ' margin), before salaries, rent and other overheads. ',
       b(byVendor[0] ? byVendor[0].key : '—'), ' is the biggest client by revenue.');
 
     const tiles = [
@@ -435,6 +434,7 @@ details ul { line-height: 1.6; color: var(--muted); }
   // Worker URL; empty until the bot is deployed. ?bot=<url> overrides it for testing.
   const BOT_URL = new URLSearchParams(location.search).get('bot') || '';
   function startBot(pw) {
+    if (!BOT_URL) return; // no button until the bot server is live
     const open = document.getElementById('ask-open'), panel = document.getElementById('ask-panel');
     const log = document.getElementById('ask-log'), form = document.getElementById('ask-form');
     const q = document.getElementById('ask-q'), send = document.getElementById('ask-send');
