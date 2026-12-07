@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Smann vendor P&amp;L</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+:root {
+  --fg: #1f2328; --muted: #59636e; --bg: #ffffff; --panel: #f6f8fa; --line: #d8dee4;
+  --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e;
+  --c0: #2f6fdb; --c1: #8a63d2; --c2: #1f9d74; --grid: #eaeef2; --axis: #afb8c1;
+  --radius: 10px; --serif: Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e6edf3; --muted: #9198a1; --bg: #0d1117; --panel: #161b22; --line: #30363d;
+    --ok: #3fb950; --warn: #d29922; --bad: #f85149; --c0: #4c8df6; --c1: #a371f7; --c2: #3fb98f; --grid: #21262d; --axis: #484f58; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font-family: var(--serif); font-weight: 400; font-size: 30px; margin: 0 0 6px; }
+h2 { font-size: 19px; font-weight: 600; margin: 40px 0 6px; padding-top: 8px; }
+.sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+.lede { max-width: 75ch; line-height: 1.65; margin: 0 0 20px; }
+.para { color: var(--muted); max-width: 75ch; line-height: 1.55; margin: 0 0 8px; }
+.nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 18px; }
+.nav a { font-size: 13px; color: var(--fg); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; background: var(--panel); }
+.nav a:hover { border-color: var(--c0); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.card .lbl { font-size: 13px; color: var(--muted); }
+.card .val { display: block; font-family: var(--serif); font-size: 23px; font-variant-numeric: tabular-nums; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.note { border-left: 3px solid var(--warn); background: var(--panel); padding: 12px 18px; border-radius: var(--radius); margin: 20px 0 0; line-height: 1.55; }
+.note ul { margin: 6px 0 0; padding-left: 1.2em; }
+.note li { margin: 3px 0; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); margin-top: 10px; }
+.tablewrap.tall { max-height: 600px; overflow-y: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; background: var(--panel); position: sticky; top: 0; z-index: 1; }
+th.n, td.n { text-align: right; }
+td.wrap { white-space: normal; min-width: 240px; color: var(--muted); }
+td.wrap.strong { color: var(--fg); }
+tfoot td { font-weight: 600; border-top: 2px solid var(--line); }
+.pill { display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid currentColor; font-size: 12px; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.chart { position: relative; min-height: 240px; }
+.chart svg { display: block; }
+.chart svg text { fill: var(--muted); font-size: 12px; font-family: var(--sans); }
+.tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.15); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--fg); white-space: nowrap; z-index: 3; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 8px 0 0; font-size: 13px; }
+.controls label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+select, button, input[type=password] { font: inherit; font-size: 13px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+button { cursor: pointer; background: var(--panel); }
+button:hover { border-color: var(--c0); }
+details { margin-top: 36px; }
+details summary { cursor: pointer; font-weight: 600; }
+details ul { line-height: 1.6; color: var(--muted); }
+.foot { margin-top: 36px; font-size: 12px; color: var(--muted); }
+/* lock screen */
+.lock { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.lock form { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px; width: 100%; max-width: 360px; }
+.lock h1 { font-size: 24px; }
+.lock p { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.lock input { width: 100%; padding: 10px 12px; font-size: 15px; margin: 8px 0 12px; }
+.lock button { width: 100%; padding: 10px; font-size: 15px; background: var(--c0); color: #fff; border-color: var(--c0); }
+.lock .err { color: var(--bad); font-size: 13px; min-height: 1.2em; margin: 0; }
+[hidden] { display: none !important; }
+@media print { .nav, .controls, .lock { display: none !important; } .tablewrap.tall { max-height: none; } }
+</style>
+</head>
+<body>
+
+<div class="lock" id="lock">
+  <form id="lock-form" autocomplete="off">
+    <h1>Smann vendor P&amp;L</h1>
+    <p>The figures on this page are encrypted. Enter the password to open them.</p>
+    <input type="password" id="pw" placeholder="Password" aria-label="Password" autofocus>
+    <button type="submit" id="unlock">Open</button>
+    <p class="err" id="err"></p>
+  </form>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <h1 id="top">Smann vendor P&amp;L — Jun to Dec 2026</h1>
+  <p class="sub">All vendors (Meatigo, Blitz, Delhivery, Elastic Run, Pidge, IGP). Invoices from Sheetal's tracker and invoice PDFs, 8 Jun – 4 Dec 2026. Amounts in rupees, before GST. Data as of <span id="asof"></span>.</p>
+  <nav class="nav">
+    <a href="#vendors">Vendor-wise</a><a href="#months">Month-wise</a><a href="#invoices">Invoice-wise</a><a href="#pdf-check">PDFs vs tracker</a><a href="#issues">Issues</a><a href="#method">How it's worked out</a>
+  </nav>
+
+  <p class="lede" id="takeaway"></p>
+
+  <div class="tiles" id="kpis"></div>
+
+  <div class="note">
+    <b>Read before sharing</b>
+    <ul>
+      <li><b>Rider pay is an estimate</b>, worked out invoice by invoice from the rate card and the invoice PDFs. No payout file or bank statement was used, so profit can move once actual payouts are entered.</li>
+      <li><b>Elastic Run shows no margin</b>: its invoices bill the same per-parcel rate that riders are assumed to be paid. Confirm the real rider rate.</li>
+      <li><b>Overheads are not included</b> (salaries, rent, recruitment, fuel, software), so this is gross profit, not net profit.</li>
+      <li>IGP invoice TPL/037 PDF has not been received yet; its figure is from the tracker only.</li>
+      <li>Blitz TPL/048: the tracker shows the riders' pay instead of the invoice amount. This page uses the amount on the PDF.</li>
+    </ul>
+  </div>
+
+  <h2 id="vendors">Vendor-wise</h2>
+  <p class="para">Revenue and gross profit for each vendor, largest first. Outstanding is what each vendor still has to pay.</p>
+  <div class="legend"><span><i style="background:var(--c0)"></i>Revenue</span><span><i style="background:var(--c2)"></i>Gross profit</span></div>
+  <div class="chart" id="vendor-chart"></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Vendor</th><th class="n">Invoices</th><th class="n">Revenue</th><th class="n">Collected</th><th class="n">Outstanding</th><th class="n">Rider pay (est.)</th><th class="n">Gross profit</th><th class="n">Margin</th></tr></thead>
+      <tbody id="vendor-rows"></tbody>
+      <tfoot id="vendor-foot"></tfoot>
+    </table>
+  </div>
+
+  <h2 id="months">Month-wise</h2>
+  <p class="para">By invoice date. December has invoices only up to 4 Dec.</p>
+  <div class="legend"><span><i style="background:var(--c0)"></i>Revenue</span><span><i style="background:var(--c1)"></i>Collected</span><span><i style="background:var(--c2)"></i>Gross profit</span></div>
+  <div class="chart" id="month-chart"></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Month</th><th class="n">Vendors</th><th class="n">Invoices</th><th class="n">Revenue</th><th class="n">Collected</th><th class="n">Outstanding</th><th class="n">Rider pay (est.)</th><th class="n">Gross profit</th><th class="n">Margin</th></tr></thead>
+      <tbody id="month-rows"></tbody>
+      <tfoot id="month-foot"></tfoot>
+    </table>
+  </div>
+
+  <h2 id="invoices">Invoice-wise</h2>
+  <p class="para">Every invoice, newest first. Collected = bank received + TDS deducted. Cost basis says how the rider pay was worked out.</p>
+  <div class="controls">
+    <label>Vendor <select id="f-vendor"><option value="">All vendors</option></select></label>
+    <label>Payment <select id="f-status"><option value="">All</option><option>Paid</option><option>Part-paid</option><option>Unpaid</option></select></label>
+    <label>Month <select id="f-month"><option value="">All months</option></select></label>
+    <button type="button" id="csv">Download CSV</button>
+  </div>
+  <div class="tablewrap tall">
+    <table>
+      <thead><tr><th>Date</th><th>Invoice</th><th>Vendor</th><th class="n">Revenue</th><th class="n">Collected</th><th class="n">Outstanding</th><th>Payment</th><th>Settled on</th><th class="n">Rider pay (est.)</th><th class="n">Gross profit</th><th>Cost basis</th><th>Tracker remark</th></tr></thead>
+      <tbody id="inv-rows"></tbody>
+      <tfoot id="inv-foot"></tfoot>
+    </table>
+  </div>
+
+  <h2 id="pdf-check">Invoice PDFs vs tracker</h2>
+  <p class="para" id="pdf-summary"></p>
+  <div class="controls"><label><input type="checkbox" id="f-problems"> Show only rows to check or mismatched</label></div>
+  <div class="tablewrap tall">
+    <table>
+      <thead><tr><th>Vendor</th><th>Invoice</th><th>Period</th><th class="n">On PDF</th><th class="n">In tracker</th><th class="n">Difference</th><th>Status</th><th>Note</th></tr></thead>
+      <tbody id="pdf-rows"></tbody>
+    </table>
+  </div>
+
+  <h2 id="issues">Issues to sort out</h2>
+  <p class="para">Found while matching the tracker, the PDFs and the receipts.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>#</th><th>Issue</th><th>Detail</th><th>What to do</th></tr></thead>
+      <tbody id="issue-rows"></tbody>
+    </table>
+  </div>
+
+  <details id="method">
+    <summary>How rider pay is worked out, per vendor</summary>
+    <ul>
+      <li><b>Meatigo</b>: rider days × ₹850 (full day) or ₹450 (half day), from the invoice lines.</li>
+      <li><b>Blitz</b>: riders' final pay from each invoice PDF. Before 1 Oct we kept 5% of rider pay as well as the 5% fee; from Oct riders are paid in full and the fee is 6%.</li>
+      <li><b>Delhivery</b>: before 19 Oct, deliveries × ₹16 paid to riders; from 19 Oct we keep ₹4 a delivery (₹1 on ₹10 BFSI deliveries).</li>
+      <li><b>Elastic Run</b>: parcels × ₹16 assumed rider rate (to confirm).</li>
+      <li><b>Pidge</b>: the "Delivery" amount on each invoice (rider earnings); the rest is our fee.</li>
+      <li><b>IGP</b>: rate card, ₹60 to the rider of ₹85 billed, plus 5%.</li>
+      <li>Collected = bank received + TDS deducted, less any GST paid in the same transfer.</li>
+    </ul>
+  </details>
+  <p class="foot">Smann · internal · prepared from Sheetal's invoice tracker and the invoice PDFs sent on WhatsApp.</p>
+</div>
+
+<script>
+(() => {
+  // ---------- formatting ----------
+  const nf = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+  const nf2 = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const inr = (n) => (Number(n) < 0 ? '−₹' : '₹') + nf.format(Math.abs(Math.round(Number(n) || 0)));
+  const inr2 = (n) => (Number(n) < 0 ? '−₹' : '₹') + nf2.format(Math.abs(Number(n) || 0));
+  const short = (n) => {
+    const a = Math.abs(n), s = n < 0 ? '−' : '';
+    if (a >= 1e5) return s + '₹' + (a / 1e5).toFixed(a >= 1e6 ? 1 : 2) + 'L';
+    if (a >= 1e3) return s + '₹' + Math.round(a / 1e3) + 'K';
+    return s + '₹' + Math.round(a);
+  };
+  const pct = (n) => (Number(n) || 0).toFixed(1) + '%';
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const date = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return d + ' ' + MON[+m - 1] + ' ' + y; };
+  const month = (m) => { const [y, mm] = m.split('-'); return MON[+mm - 1] + ' ' + y; };
+  const tone = (s) => ({ Paid: 'ok', OK: 'ok', 'Part-paid': 'warn', CHECK: 'warn', Unpaid: 'bad', MISMATCH: 'bad' })[s] || '';
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; };
+  const pill = (s) => { const c = el('td'); c.append(el('span', s, 'pill ' + tone(s))); return c; };
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  // ---------- decrypt ----------
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  async function decrypt(pw) {
+    const e = await (await fetch('data.enc.json', { cache: 'no-store' })).json();
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(e.salt), iterations: e.iter, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(e.iv) }, key, b64(e.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
+  // ---------- aggregates ----------
+  const KEYS = ['revenue', 'collected', 'outstanding', 'rider_cost', 'gross_profit'];
+  function group(rows, by) {
+    const m = new Map();
+    for (const r of rows) {
+      const k = r[by];
+      const g = m.get(k) || { key: k, vendorSet: new Set(), invoices: 0, revenue: 0, collected: 0, outstanding: 0, rider_cost: 0, gross_profit: 0 };
+      g.invoices += 1; g.vendorSet.add(r.vendor);
+      for (const f of KEYS) g[f] += Number(r[f] || 0);
+      m.set(k, g);
+    }
+    return [...m.values()].map((g) => ({ ...g, vendors: g.vendorSet.size, margin_pct: g.revenue ? (g.gross_profit / g.revenue) * 100 : 0 }));
+  }
+  function totals(rows) {
+    const t = group(rows.map((r) => ({ ...r, all: 'all' })), 'all')[0] ||
+      { invoices: 0, revenue: 0, collected: 0, outstanding: 0, rider_cost: 0, gross_profit: 0, margin_pct: 0, vendors: 0 };
+    t.unpaid = rows.filter((r) => r.status !== 'Paid').length;
+    return t;
+  }
+  const numRow = (label, g, withVendors) => {
+    const tr = el('tr');
+    tr.append(el('td', label));
+    if (withVendors) tr.append(el('td', g.vendors, 'n'));
+    tr.append(el('td', g.invoices, 'n'), el('td', inr(g.revenue), 'n'), el('td', inr(g.collected), 'n'),
+      el('td', inr(g.outstanding), 'n' + (g.outstanding > 1 ? ' warn' : '')), el('td', inr(g.rider_cost), 'n'),
+      el('td', inr(g.gross_profit), 'n'), el('td', pct(g.margin_pct), 'n'));
+    return tr;
+  };
+
+  // ---------- charts ----------
+  function tipFor(box) {
+    const t = el('div', null, 'tip'); t.hidden = true; box.append(t);
+    return {
+      show(ev, lines) {
+        t.replaceChildren(...lines.map((l, i) => { const d = el(i ? 'div' : 'b', l); if (!i) d.style.display = 'block'; return d; }));
+        t.hidden = false;
+        const [mx, my] = d3.pointer(ev, box);
+        t.style.left = Math.max(0, Math.min(mx + 12, box.clientWidth - t.offsetWidth - 2)) + 'px';
+        t.style.top = Math.max(0, my - t.offsetHeight - 8) + 'px';
+      },
+      hide() { t.hidden = true; },
+    };
+  }
+  function hbars(box, rows, label, series, aria) {
+    box.replaceChildren();
+    const W = Math.max(280, box.clientWidth || 600), bh = 13, gap = 3, pad = 16;
+    const gh = series.length * bh + (series.length - 1) * gap, H = rows.length * (gh + pad);
+    const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', aria);
+    const names = svg.append('g').selectAll('text').data(rows).join('text')
+      .attr('x', 0).attr('y', (r, i) => i * (gh + pad) + gh / 2).attr('dy', '0.35em').text((r) => r[label]);
+    const left = (d3.max(names.nodes(), (n) => n.getComputedTextLength()) || 60) + 12;
+    const max = d3.max(rows, (r) => d3.max(series, (s) => Math.max(0, r[s.key]))) || 1;
+    const x = d3.scaleLinear().domain([0, max]).range([0, Math.max(30, W - left - 64)]);
+    const t = tipFor(box);
+    rows.forEach((r, i) => series.forEach((s, j) => {
+      const y = i * (gh + pad) + j * (bh + gap), v = Math.max(0, r[s.key]);
+      svg.append('rect').attr('x', left).attr('y', y).attr('height', bh).attr('rx', 2).attr('width', Math.max(1, x(v))).style('fill', css(s.color))
+        .on('pointermove', (ev) => t.show(ev, [r[label], ...series.map((z) => z.label + ': ' + inr(r[z.key]))]))
+        .on('pointerleave', () => t.hide());
+      svg.append('text').attr('x', left + x(v) + 6).attr('y', y + bh / 2).attr('dy', '0.35em').text(short(r[s.key]));
+    }));
+  }
+  function vbars(box, rows, labelFn, series, aria) {
+    box.replaceChildren();
+    const W = Math.max(280, box.clientWidth || 600), H = 260;
+    const max = d3.max(rows, (r) => d3.max(series, (s) => r[s.key])) || 1;
+    const y = d3.scaleLinear().domain([0, max]).nice().range([H - 28, 10]);
+    const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', aria);
+    const ticks = y.ticks(5);
+    const tl = svg.append('g').selectAll('text').data(ticks).join('text').attr('x', 0).attr('y', (d) => y(d)).attr('dy', '0.35em').text((d) => short(d));
+    const left = (d3.max(tl.nodes(), (n) => n.getComputedTextLength()) || 30) + 10;
+    svg.append('g').selectAll('line').data(ticks).join('line')
+      .attr('x1', left).attr('x2', W).attr('y1', (d) => y(d)).attr('y2', (d) => y(d)).style('stroke', css('--grid'));
+    const x0 = d3.scaleBand().domain(rows.map((r, i) => i)).range([left, W]).paddingInner(0.25).paddingOuter(0.1);
+    const x1 = d3.scaleBand().domain(series.map((s) => s.key)).range([0, x0.bandwidth()]).padding(0.08);
+    const t = tipFor(box);
+    rows.forEach((r, i) => {
+      const g = svg.append('g').attr('transform', 'translate(' + x0(i) + ',0)');
+      series.forEach((s) => {
+        const v = Math.max(0, r[s.key]);
+        g.append('rect').attr('x', x1(s.key)).attr('width', x1.bandwidth()).attr('y', y(v)).attr('height', Math.max(0, y(0) - y(v))).attr('rx', 2).style('fill', css(s.color));
+      });
+      g.append('rect').attr('width', x0.bandwidth()).attr('height', H - 28).style('fill', 'transparent')
+        .on('pointermove', (ev) => t.show(ev, [labelFn(r), ...series.map((z) => z.label + ': ' + inr(r[z.key]))]))
+        .on('pointerleave', () => t.hide());
+      svg.append('text').attr('x', x0(i) + x0.bandwidth() / 2).attr('y', H - 8).attr('text-anchor', 'middle').text(labelFn(r));
+    });
+    svg.append('line').attr('x1', left).attr('x2', W).attr('y1', y(0)).attr('y2', y(0)).style('stroke', css('--axis'));
+  }
+
+  // ---------- page ----------
+  let D = null;
+  const F = { vendor: '', status: '', month: '', problems: false };
+
+  function renderCharts() {
+    const byVendor = group(D.invoices, 'vendor').map((g) => ({ ...g, vendor: g.key })).sort((a, b) => b.revenue - a.revenue);
+    const byMonth = group(D.invoices, 'month').sort((a, b) => a.key.localeCompare(b.key));
+    hbars(document.getElementById('vendor-chart'), byVendor, 'vendor',
+      [{ key: 'revenue', label: 'Revenue', color: '--c0' }, { key: 'gross_profit', label: 'Gross profit', color: '--c2' }], 'Revenue and gross profit by vendor');
+    vbars(document.getElementById('month-chart'), byMonth, (r) => month(r.key).slice(0, 3),
+      [{ key: 'revenue', label: 'Revenue', color: '--c0' }, { key: 'collected', label: 'Collected', color: '--c1' }, { key: 'gross_profit', label: 'Gross profit', color: '--c2' }],
+      'Revenue, collections and gross profit by month');
+  }
+
+  function renderStatic() {
+    const inv = D.invoices, T = totals(inv);
+    const byVendor = group(inv, 'vendor').sort((a, b) => b.revenue - a.revenue);
+    const byMonth = group(inv, 'month').sort((a, b) => a.key.localeCompare(b.key));
+    document.getElementById('asof').textContent = D.asof;
+
+    const lede = document.getElementById('takeaway');
+    const b = (t) => el('b', t);
+    lede.replaceChildren('From June to early December Smann billed ', b(inr(T.revenue)), ' on ', b(T.invoices), ' invoices. ',
+      b(inr(T.collected)), ' has come in and ', b(inr(T.outstanding)), ' is still due. After rider pay, gross profit is ',
+      b(inr(T.gross_profit)), ', a ', b(pct(T.margin_pct)), ' margin, before salaries, rent and other overheads. ',
+      b(byVendor[0] ? byVendor[0].key : '—'), ' is the biggest client by revenue.');
+
+    const tiles = [
+      ['Revenue billed', inr(T.revenue), 'Invoice basic, Jun – 4 Dec', ''],
+      ['Collected', inr(T.collected), 'Bank received + TDS', ''],
+      ['Outstanding', inr(T.outstanding), T.unpaid + ' invoices not fully paid', 'warn'],
+      ['Rider pay (estimated)', inr(T.rider_cost), 'From rate card and invoice PDFs', ''],
+      ['Gross profit', inr(T.gross_profit), 'Revenue − rider pay', ''],
+      ['Gross margin', pct(T.margin_pct), 'Gross profit ÷ revenue', ''],
+    ];
+    document.getElementById('kpis').replaceChildren(...tiles.map(([l, v, h, c]) => {
+      const d = el('div', null, 'card'); d.append(el('div', l, 'lbl'), el('b', v, 'val' + (c ? ' ' + c : '')), el('div', h, 'hint')); return d;
+    }));
+
+    document.getElementById('vendor-rows').replaceChildren(...byVendor.map((g) => numRow(g.key, g, false)));
+    document.getElementById('vendor-foot').replaceChildren(numRow('All vendors', T, false));
+    document.getElementById('month-rows').replaceChildren(...byMonth.map((g) => numRow(month(g.key), g, true)));
+    document.getElementById('month-foot').replaceChildren(numRow('All months', T, true));
+
+    const vs = document.getElementById('f-vendor');
+    [...new Set(inv.map((r) => r.vendor))].sort().forEach((v) => vs.append(new Option(v, v)));
+    const ms = document.getElementById('f-month');
+    [...new Set(inv.map((r) => r.month))].sort().forEach((m) => ms.append(new Option(month(m), m)));
+
+    const p = D.pdfcheck, cnt = (s) => p.filter((r) => r.status === s).length;
+    document.getElementById('pdf-summary').replaceChildren(b(p.length), ' PDFs from Blitz, Delhivery, Elastic Run and Pidge checked against Sheetal\'s tracker: ',
+      b(cnt('OK')), ' match, ', b(cnt('CHECK')), ' to check, ', b(cnt('MISMATCH')), ' mismatch. Meatigo\'s PDFs all match the tracker.');
+
+    document.getElementById('issue-rows').replaceChildren(...D.issues.map((r) => {
+      const tr = el('tr'); tr.append(el('td', r.no), el('td', r.issue, 'wrap strong'), el('td', r.detail, 'wrap'), el('td', r.action, 'wrap strong')); return tr;
+    }));
+  }
+
+  const filtered = () => D.invoices
+    .filter((r) => (!F.vendor || r.vendor === F.vendor) && (!F.status || r.status === F.status) && (!F.month || r.month === F.month))
+    .sort((a, b) => b.date.localeCompare(a.date) || String(b.invoice).localeCompare(String(a.invoice)));
+
+  function renderInvoices() {
+    const rows = filtered(), tb = document.getElementById('inv-rows');
+    if (!rows.length) { const tr = el('tr'); const c = el('td', 'No invoices match these filters.'); c.colSpan = 12; tr.append(c); tb.replaceChildren(tr); }
+    else tb.replaceChildren(...rows.map((r) => {
+      const tr = el('tr');
+      tr.append(el('td', date(r.date)), el('td', r.invoice), el('td', r.vendor), el('td', inr2(r.revenue), 'n'), el('td', inr2(r.collected), 'n'),
+        el('td', inr2(r.outstanding), 'n' + (r.outstanding > 1 ? ' warn' : '')), pill(r.status), el('td', date(r.settled)),
+        el('td', inr2(r.rider_cost), 'n'), el('td', inr2(r.gross_profit), 'n'), el('td', r.cost_basis, 'wrap'), el('td', r.remark, 'wrap'));
+      return tr;
+    }));
+    const T = totals(rows), tr = el('tr'), first = el('td', rows.length + ' shown'); first.colSpan = 3;
+    tr.append(first, el('td', inr2(T.revenue), 'n'), el('td', inr2(T.collected), 'n'), el('td', inr2(T.outstanding), 'n'), el('td'), el('td'),
+      el('td', inr2(T.rider_cost), 'n'), el('td', inr2(T.gross_profit), 'n'), el('td', 'Margin ' + pct(T.margin_pct)), el('td'));
+    document.getElementById('inv-foot').replaceChildren(tr);
+  }
+
+  function renderPdf() {
+    const order = { MISMATCH: 0, CHECK: 1, OK: 2 };
+    const rows = D.pdfcheck.filter((r) => !F.problems || r.status !== 'OK')
+      .map((r, i) => [r, i]).sort((a, b) => (order[a[0].status] ?? 3) - (order[b[0].status] ?? 3) || a[1] - b[1]).map((x) => x[0]);
+    document.getElementById('pdf-rows').replaceChildren(...rows.map((r) => {
+      const tr = el('tr');
+      tr.append(el('td', r.vendor), el('td', r.invoice), el('td', r.period), el('td', inr2(r.pdf_basic), 'n'), el('td', inr2(r.tracker_basic), 'n'),
+        el('td', inr2(r.difference), 'n' + (Math.abs(r.difference) > 0.5 ? ' bad' : '')), pill(r.status), el('td', r.note, 'wrap'));
+      return tr;
+    }));
+  }
+
+  function downloadCsv() {
+    const cols = ['date', 'invoice', 'vendor', 'service', 'revenue', 'collected', 'outstanding', 'status', 'gst', 'tds', 'bank_received', 'settled', 'rider_cost', 'gross_profit', 'cost_basis', 'remark'];
+    const q = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const csv = [cols.join(','), ...filtered().map((r) => cols.map((c) => q(r[c])).join(','))].join('\r\n');
+    const a = el('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+    a.download = 'smann-invoices.csv'; document.body.append(a); a.click(); a.remove();
+  }
+
+  function start(data) {
+    D = data;
+    document.getElementById('lock').hidden = true;
+    document.getElementById('app').hidden = false;
+    renderStatic(); renderInvoices(); renderPdf(); renderCharts();
+    document.getElementById('f-vendor').onchange = (e) => { F.vendor = e.target.value; renderInvoices(); };
+    document.getElementById('f-status').onchange = (e) => { F.status = e.target.value; renderInvoices(); };
+    document.getElementById('f-month').onchange = (e) => { F.month = e.target.value; renderInvoices(); };
+    document.getElementById('f-problems').onchange = (e) => { F.problems = e.target.checked; renderPdf(); };
+    document.getElementById('csv').onclick = downloadCsv;
+    let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(renderCharts, 150); });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderCharts);
+    if (location.hash) { const target = document.querySelector(location.hash); if (target) target.scrollIntoView(); }
+  }
+
+  async function unlock(pw, silent) {
+    const err = document.getElementById('err'), btn = document.getElementById('unlock');
+    btn.disabled = true; btn.textContent = 'Opening…'; err.textContent = '';
+    try {
+      const data = await decrypt(pw);
+      sessionStorage.setItem('smann-pl-pw', pw);
+      start(data);
+    } catch (e) {
+      sessionStorage.removeItem('smann-pl-pw');
+      if (!silent) err.textContent = e instanceof DOMException && e.name === 'OperationError' ? 'Wrong password.' : 'Could not open the data: ' + e.message;
+    } finally { btn.disabled = false; btn.textContent = 'Open'; }
+  }
+  document.getElementById('lock-form').addEventListener('submit', (e) => { e.preventDefault(); unlock(document.getElementById('pw').value, false); });
+  const saved = sessionStorage.getItem('smann-pl-pw');
+  if (saved) unlock(saved, true);
+})();
+</script>
+</body>
+</html>
